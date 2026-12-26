@@ -1,0 +1,343 @@
+# Housekeeping configuration of the GitHub organization ssystems-de.
+#
+# This file describes the target state of the Moodle plugin repositories of this organization.
+# It is read by the moodle-housekeeper and moodle-janitor workflows in
+# moodle-an-hochschulen/moodle-workflows, which compare every repository against it and
+# report deviations.
+#
+# Rules for this file:
+# - It only distinguishes between public and private repositories and, in the variants at its
+#   end, between repositories with and without a topic.
+# - It does not contain exceptions for single repositories.
+# - It does not contain names of private repositories.
+
+version: 1
+
+# Which repositories are under housekeeping.
+scope:
+  # A repository is under housekeeping as soon as it contains this workflow file.
+  marker_file: .github/workflows/moodle-housekeeper.yml
+  # A repository which carries this topic is checked as well, even without the workflow file above.
+  # The missing workflow file is then reported as an additional deviation.
+  expected_topic: moodle-plugin
+  # Archived repositories are skipped.
+  include_archived: false
+
+# The housekeeper workflow of a repository, as the moodle-janitor workflow looks at it.
+housekeeper:
+  # enforce: A repository which lacks the workflow file, whose workflow is disabled or has not run
+  #          yet or whose last run failed is reported as a deviation.
+  # report:  This is shown in the report, but it does not let the check fail.
+  mode: enforce
+
+# General repository settings.
+# The keys are the field names of the GitHub REST API (GET /repos/{owner}/{repo}).
+# Projects (has_projects) are optional and therefore not listed here.
+repository:
+  all:
+    default_branch: main
+    homepage: ""
+    is_template: false
+    has_issues: true
+    has_wiki: false
+    has_discussions: false
+    allow_squash_merge: true
+    allow_merge_commit: true
+    allow_rebase_merge: true
+    allow_auto_merge: false
+    allow_update_branch: false
+    delete_branch_on_merge: true
+    squash_merge_commit_title: COMMIT_OR_PR_TITLE
+    squash_merge_commit_message: COMMIT_MESSAGES
+    merge_commit_title: MERGE_MESSAGE
+    merge_commit_message: PR_TITLE
+    web_commit_signoff_required: false
+  public:
+    allow_forking: true
+  private:
+    allow_forking: false
+  # Settings which must not be empty, whatever their value is.
+  required:
+    - description
+
+# Sections in the sidebar of the repository home page
+# ("Include in the home page" in the About settings of the repository).
+# GitHub offers no API for these settings. They have to be changed by hand and can only
+# be checked by looking at the rendered home page of a public repository.
+home_page_sections:
+  all:
+    releases: true
+    packages: false
+    deployments: false
+
+# Repository topics.
+topics:
+  # {plugintype} is the plugin type from the repository name moodle-{plugintype}_{pluginname}.
+  required:
+    - moodle
+    - moodle-plugin
+    - moodle-{plugintype}
+  # These topics may be set additionally. Any other topic is reported.
+  optional:
+    - wip
+    - unproven
+    # The plugin has reached its end of life.
+    - eol
+    # The plugin is feature-complete: it is still maintained, but it does not get any new features.
+    - feature-complete
+  allow_additional: false
+  # These topics are only allowed in the early days of a plugin. A release is a tag which follows
+  # content.tags.release_pattern, and the first release is the oldest of these tags.
+  temporary:
+    # The plugin is still work in progress: allowed as long as there is no release.
+    wip:
+      months_after_first_release: 0
+    # The plugin has not proven itself yet: allowed until three months after the first release.
+    unproven:
+      months_after_first_release: 3
+
+# GitHub Actions settings of the repository.
+actions:
+  all:
+    enabled: true
+    allowed_actions: all
+    sha_pinning_required: false
+    default_workflow_permissions: read
+    can_approve_pull_request_reviews: false
+
+# Security settings.
+security:
+  # The code security configuration of the organization.
+  # It is attached to all public repositories and is the default for new public repositories.
+  # The keys of 'settings' are the field names of the GitHub REST API
+  # (GET /orgs/{org}/code-security/configurations/{id}).
+  configuration:
+    name: Organization Security
+    description: Enforced security settings for all public repositories of this organization
+    enforcement: enforced
+    default_for_new_repos: public
+    settings:
+      advanced_security: enabled
+      dependency_graph: enabled
+      dependency_graph_autosubmit_action: disabled
+      dependabot_alerts: enabled
+      dependabot_security_updates: enabled
+      code_scanning_default_setup: disabled
+      secret_scanning: enabled
+      secret_scanning_push_protection: enabled
+      secret_scanning_validity_checks: disabled
+      secret_scanning_non_provider_patterns: disabled
+      private_vulnerability_reporting: enabled
+  public:
+    # The configuration above must be attached with this status.
+    configuration_status: enforced
+    dependabot_alerts: true
+    dependabot_security_updates: true
+    secret_scanning: true
+    secret_scanning_push_protection: true
+    private_vulnerability_reporting: true
+  private:
+    # Secret scanning and private vulnerability reporting are not available
+    # in private repositories on the GitHub Free plan.
+    dependabot_alerts: true
+    dependabot_security_updates: true
+
+# Protection of branches and tags.
+branch_protection:
+  # Classic branch protection rules are replaced by the rulesets below and must not exist.
+  classic: absent
+
+# Repository rulesets.
+# 'rules' uses the rule types and parameters of the GitHub REST API
+# (POST /repos/{owner}/{repo}/rulesets).
+# 'bypass' lists who is exempted from a ruleset: a repository role or a single user.
+#
+# The repositories of this organization are mirrors: the code is developed in GitLab and
+# published to GitHub by a pipeline which pushes as the user ssystems-oss, including
+# force-pushes to branches and tags. Therefore only this user and the repository admins
+# may write to the mirrored branches and tags, and there is no pull request requirement.
+rulesets:
+  public:
+    - name: Mirrored branches
+      target: branch
+      enforcement: active
+      include:
+        - "~DEFAULT_BRANCH"
+        - refs/heads/MOODLE_*_STABLE
+      rules:
+        - type: creation
+        - type: update
+        - type: deletion
+        - type: non_fast_forward
+      bypass:
+        - role: admin
+        - user: ssystems-oss
+    - name: Release tags
+      target: tag
+      enforcement: active
+      include:
+        - refs/tags/v*
+      rules:
+        - type: creation
+        - type: update
+        - type: deletion
+      bypass:
+        - role: admin
+        - user: ssystems-oss
+  # Rulesets are not available in private repositories on the GitHub Free plan.
+  private: []
+
+# Access to the repository.
+access:
+  # Users who are entered directly at the repository (and not via the organization
+  # or a team) must not have a higher role than this one.
+  direct_collaborators_max_role: triage
+  # Teams which are entered at the repository must not have a higher role than this one.
+  # The repositories are mirrors which are filled by a pipeline, so no team needs to write to them.
+  teams_max_role: triage
+
+# Webhooks of the repository.
+webhooks:
+  # false: A repository must not have any webhook, whether it is active or not.
+  # Without this setting, the webhooks are not checked.
+  allowed: false
+
+# Issue labels.
+# The repository must have at least these labels. Colors are compared case-insensitively.
+labels:
+  # Further labels are allowed.
+  allow_additional: true
+  required:
+    - {name: "affecting 4.5 only", color: d93f0b, description: "Something which only affects Moodle 4.5"}
+    - {name: "affecting 5.0 only", color: d93f0b, description: "Something which only affects Moodle 5.0"}
+    - {name: "affecting 5.1 only", color: d93f0b, description: "Something which only affects Moodle 5.1"}
+    - {name: "affecting 5.2 only", color: d93f0b, description: "Something which only affects Moodle 5.2"}
+    - {name: "affecting 5.3 only", color: d93f0b, description: "Something which only affects Moodle 5.3"}
+    - {name: "bug", color: d73a4a, description: "Something which isn't working"}
+    - {name: "cannot reproduce", color: c5def5, description: "Something which was reported but can't be reproduced in our testing infrastructure"}
+    - {name: "cleanup", color: fbca04, description: "Something which has to be cleaned up or improved in the inner workings of the plugin"}
+    - {name: "discussion needed", color: 006b75, description: "Something which needs to be discussed before writing the first line of code"}
+    - {name: "documentation", color: 0075ca, description: "Something which improves or amends documentation"}
+    - {name: "duplicate", color: c5def5, description: "Something which was reported but was already reported before in another issue or pull request"}
+    - {name: "feature", color: 28f34d, description: "Something which is a new feature or big improvement"}
+    - {name: "good first issue", color: 7057ff, description: "Something which can be addressed by newcomers in reasonable time"}
+    - {name: "improvement", color: 28f34d, description: "Something which improves an existing feature in some way (UX, UI, Design, Functionality)"}
+    - {name: "investigation needed", color: 006b75, description: "Something which is reported as bug but needs to be investigated first before working on a fix"}
+    - {name: "mwp", color: 276c64, description: "Something which only affects Moodle Workplace™ (and not Moodle LMS)"}
+    - {name: "needs funding", color: b2fa3d, description: "Something which sounds reasonable but which would need external funding for implementation"}
+    - {name: "new", color: c5def5, description: "Something which has been reported but has not yet been triaged by the team"}
+    - {name: "not a bug", color: c5def5, description: "Something which seemed like a bug, but it's a feature"}
+    - {name: "refactoring", color: fef2c0, description: "Something which needs to be refactored in the plugin (which may mean breaking changes)"}
+    - {name: "release tasks", color: fbca04, description: "Something which should be done before officially publishing the next release"}
+    - {name: "security", color: ff0000, description: "Something which is affecting security or stability"}
+    - {name: "support", color: 006b75, description: "Something which is a support question which should have been posted in the support forums instead"}
+    - {name: "test", color: d93f0b, description: "Something which targets automated tests (Behat, PHPUnit)"}
+    - {name: "upgrade", color: fbca04, description: "Something which needs to be done to upgrade the plugin to a new Moodle major release"}
+    - {name: "upstream candidate", color: d93f0b, description: "Something which will be done in this plugin first, but could be contributed to Moodle core as well"}
+    - {name: "waiting for fix in core", color: d93f0b, description: "Something which should be fixed or solved in Moodle Core and not in this plugin"}
+    - {name: "wontfix", color: c5def5, description: "Something which will not be worked on"}
+
+# Content of the repository.
+# The content is checked on the default branch and on every release branch which the repository has
+# and which the list of the Moodle releases in moodle-an-hochschulen/moodle-workflows marks as to be
+# checked (field "housekeeping" in .github/workflows/moodle-plugin-ci.matrix/matrix.json).
+content:
+  branches:
+    # Besides the default branch, only branches which match one of these patterns are allowed.
+    allowed:
+      # One branch per supported Moodle release, e.g. MOODLE_503_STABLE.
+      - pattern: "^MOODLE_[0-9]+_STABLE$"
+      # Working branches for an issue, e.g. issue-123 or issue-123-405.
+      # The number must be the number of an issue of this repository which is still open.
+      # As soon as the issue is closed, the branch has to be deleted.
+      - pattern: "^issue-([0-9]+)(-.+)?$"
+        requires_open_issue: true
+      # The working branch for the upgrade to a new Moodle release, e.g. upgrade-503.
+      # It only exists while the upgrade is being prepared and is deleted with the release.
+      - pattern: "^upgrade-[0-9]+$"
+      # The branches which Dependabot creates for its pull requests, e.g. dependabot/npm_and_yarn/lodash-4.17.21.
+      - pattern: "^dependabot/.+$"
+  tags:
+    # Release tags, e.g. v5.3-r1.
+    release_pattern: "^v[0-9]+\\.[0-9]+-r[0-9]+$"
+    # The newest release tag, $plugin->release in version.php and the topmost
+    # version heading in CHANGES.md must name the same release.
+    consistent_with:
+      - version.php
+      - CHANGES.md
+  version:
+    # $plugin->supported in version.php names the Moodle release of the branch which the file is on
+    # as the only supported one, e.g. [503, 503] on MOODLE_503_STABLE. The default branch belongs to
+    # the newest release branch which the repository has.
+    supported_is_release_of_branch: true
+  releases:
+    # Changes which are listed in the topmost section "### Unreleased" of CHANGES.md and which were
+    # committed after the newest release tag of a branch have to be released within this number of
+    # days, counted from the date of the oldest entry in this section. Each checked branch is looked
+    # at on its own. Commits without an entry in CHANGES.md do not count.
+    unreleased_max_days: 7
+    # The newest release tag of each Moodle release must have a successful run of this workflow of
+    # the repository. Whether the release is listed in the Moodle Marketplace is not checked.
+    # This only applies to public repositories whose plugin is published in the Moodle Marketplace.
+    workflow: moodle-release.yml
+  readme:
+    # The README.md of a plugin follows this template (path within this repository).
+    template: templates/README.md
+  upgrade:
+    # The UPGRADE.md of a plugin follows this template (path within this repository).
+    template: templates/UPGRADE.md
+  security:
+    # The SECURITY.md of a plugin follows this template (path within this repository).
+    template: templates/SECURITY.md
+  changes:
+    # The CHANGES.md of a plugin follows this template (path within this repository).
+    template: templates/CHANGES.md
+    # A release section is headed by "### Unreleased" (only as topmost section) or by "### "
+    # and a release tag, e.g. "### v5.3-r1". An entry of a release section has the form
+    #   * YYYY-MM-DD - Description of the change
+    # and may be continued in the following lines if these are indented. The description may
+    # start with a category like "Bugfix: ", but the categories are not checked here.
+    #
+    # These rules are applied to the release sections from the top of the file down to the first
+    # section which only has entries older than this date. This section and all sections below
+    # it are history and are left as they are.
+    entries_since: "2027-01-01"
+  workflows:
+    # Every plugin repository has these caller workflows in .github/workflows. Each of them is
+    # compared with the caller template of the same name in the templates folder of
+    # moodle-an-hochschulen/moodle-workflows. A caller may pass additional inputs and secrets
+    # to the workflow which it calls, apart from that it has to be identical to its template.
+    callers:
+      - moodle-plugin-ci.yml
+      - moodle-release.yml
+      - moodle-housekeeper.yml
+  # Every plugin repository has these files in its root. Each of them is an exact copy of the
+  # template of the same name in the templates folder of moodle-an-hochschulen/moodle-workflows.
+  copies:
+    - COPYING.txt
+  consistency:
+    # The default branch is a copy of the newest release branch which the repository has. The two
+    # branches may only differ in the branch name of the badges in README.md and in the
+    # branches which the plugin dependencies in moodle-plugin-ci.yml are taken from.
+    default_branch_is_copy_of_newest_release_branch: true
+    # The workflow files in .github/workflows are the same on the default branch and on all checked
+    # release branches. Only the plugin dependencies in moodle-plugin-ci.yml may differ: in their
+    # branches, and a release branch may lack dependencies which the default branch has.
+    same_workflows_on_all_branches: true
+
+# Variants of the configuration.
+# For the repositories which carry the topic of a variant, the values of the variant replace
+# the values of the same sections above.
+variants:
+  # A repository with the topic 'wip' is not a mirror yet: it is still developed on GitHub.
+  # The topic is only allowed until the first release (see topics.temporary above), so this
+  # variant ends with the first release tag as well.
+  - topic: wip
+    # Its team works with the admin role, which is on the bypass list of the rulesets, so that
+    # the team is able to merge pull requests into the protected branches.
+    access:
+      teams_max_role: admin
+    # Its housekeeper workflow checks it as strictly as every other repository, but what the
+    # moodle-janitor workflow finds about this workflow is only reported.
+    housekeeper:
+      mode: report

@@ -1,0 +1,16 @@
+name: Moodle Janitor
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+      timezone: "Europe/Berlin"
+  workflow_dispatch:
+
+jobs:
+  janitor:
+    uses: moodle-an-hochschulen/moodle-workflows/.github/workflows/moodle-janitor.yml@main
+    permissions:
+      contents: read
+      actions: write
+    secrets:
+      HOUSEKEEPING_APP_PRIVATE_KEY: ${{ secrets.HOUSEKEEPING_APP_PRIVATE_KEY }}
